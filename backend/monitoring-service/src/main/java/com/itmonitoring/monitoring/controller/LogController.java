@@ -3,7 +3,10 @@ package com.itmonitoring.monitoring.controller;
 
 import com.itmonitoring.monitoring.entity.Log;
 import com.itmonitoring.monitoring.service.LogService;
+import com.itmonitoring.monitoring.service.NetworkEventPublishFailedException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -35,5 +38,12 @@ public class LogController {
     @GetMapping("/{id}")
     public Log getLogById(@PathVariable Long id) {
         return logService.getLogById(id);
+    }
+
+    @ExceptionHandler(NetworkEventPublishFailedException.class)
+    public ResponseEntity<ProblemDetail> handlePublishFailure(NetworkEventPublishFailedException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+        problem.setProperty("savedLogId", exception.getSavedLogId());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(problem);
     }
 }
