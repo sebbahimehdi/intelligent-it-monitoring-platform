@@ -25,8 +25,8 @@ public class NetworkEventListener {
         parser.parse(raw).ifPresent(ev -> {
             log.info("Event received: device={} event={} severity={}", ev.device(), ev.event(), ev.severity());
             engine.evaluate(ev).ifPresent(incident -> {
-                store.add(incident);
-                log.warn("INCIDENT #{} on {}: {}", incident.id(), incident.device(), incident.reason());
+                Incident saved = store.add(incident);
+                log.warn("INCIDENT #{} on {}: {}", saved.id(), saved.device(), saved.reason());
             });
         });
     }

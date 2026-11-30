@@ -1,20 +1,25 @@
 package com.itmonitoring.detectionservice;
 
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.springframework.stereotype.Component;
 
 @Component
 public class IncidentStore {
 
-    private final List<Incident> incidents = new CopyOnWriteArrayList<>();
+    private final IncidentRepository repository;
 
-    public void add(Incident incident) {
-        incidents.add(incident);
+    public IncidentStore(IncidentRepository repository) {
+        this.repository = repository;
+    }
+
+    public Incident add(Incident incident) {
+        return repository.save(new IncidentEntity(incident)).toIncident();
     }
 
     public List<Incident> all() {
-        return List.copyOf(incidents);
+        return repository.findAllByOrderByOpenedAtDesc().stream()
+                .map(IncidentEntity::toIncident)
+                .toList();
     }
 }

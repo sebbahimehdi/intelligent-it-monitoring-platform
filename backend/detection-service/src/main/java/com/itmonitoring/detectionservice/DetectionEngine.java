@@ -7,7 +7,6 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.stereotype.Component;
 
@@ -18,7 +17,6 @@ public class DetectionEngine {
     private static final int WARNING_THRESHOLD = 3;
 
     private final Map<String, Deque<Instant>> warnings = new HashMap<>();
-    private final AtomicLong ids = new AtomicLong(1);
 
     public synchronized Optional<Incident> evaluate(NetworkEvent ev) {
         Instant now = Instant.now();
@@ -44,6 +42,6 @@ public class DetectionEngine {
     }
 
     private Incident newIncident(NetworkEvent ev, String reason, Instant now) {
-        return new Incident(ids.getAndIncrement(), ev.device(), ev.event(), ev.severity(), reason, now);
+        return new Incident(null, ev.device(), ev.event(), ev.severity(), reason, now);
     }
 }
