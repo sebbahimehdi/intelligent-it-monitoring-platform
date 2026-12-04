@@ -1,12 +1,12 @@
 # Java / Maven
- target/
- **/target/
- *.class
- *.jar
- *.war
- *.ear
- *.nar
- .mvn/wrapper/maven-wrapper.jar
+target/
+**/target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+.mvn/wrapper/maven-wrapper.jar
 
 # IntelliJ IDEA
 .idea/

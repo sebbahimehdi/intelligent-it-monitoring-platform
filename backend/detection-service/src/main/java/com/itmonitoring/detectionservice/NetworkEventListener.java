@@ -13,11 +13,14 @@ public class NetworkEventListener {
     private final NetworkEventParser parser;
     private final DetectionEngine engine;
     private final IncidentStore store;
+    private final IncidentNotificationPublisher notificationPublisher;
 
-    public NetworkEventListener(NetworkEventParser parser, DetectionEngine engine, IncidentStore store) {
+    public NetworkEventListener(NetworkEventParser parser, DetectionEngine engine, IncidentStore store,
+                                IncidentNotificationPublisher notificationPublisher) {
         this.parser = parser;
         this.engine = engine;
         this.store = store;
+        this.notificationPublisher = notificationPublisher;
     }
 
     @KafkaListener(topics = "${detection.topic}", groupId = "${detection.group-id}")
@@ -27,6 +30,7 @@ public class NetworkEventListener {
             engine.evaluate(ev).ifPresent(incident -> {
                 Incident saved = store.add(incident);
                 log.warn("INCIDENT #{} on {}: {}", saved.id(), saved.device(), saved.reason());
+                notificationPublisher.publish(saved);
             });
         });
     }

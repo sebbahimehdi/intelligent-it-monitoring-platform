@@ -1,0 +1,4 @@
+name: docker
+
+include:
+  - path: ./infrastructure/docker/docker-compose.yml

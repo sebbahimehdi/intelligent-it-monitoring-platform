@@ -1,133 +1,75 @@
-# Intelligent IT Monitoring & Automated Remediation Platform
+# Intelligent IT Monitoring Platform
 
-An AI-powered IT monitoring platform planned to detect infrastructure anomalies, support incident diagnosis, and enable controlled automated remediation. The proposed architecture uses Spring Boot microservices, Apache Kafka for asynchronous communication, PostgreSQL with pgvector for persistence, and Spring AI with Ollama as the initial local LLM provider.
+Local development stack for network log ingestion, incident detection, and incident notifications. Backend services use Java 17 and Spring Boot 4.2.0, PostgreSQL/pgvector, and Kafka 4.1.2.
 
-> **Project status:** This repository is currently at the structure and planning stage. The architecture and capabilities described below are planned; no application services or frontend have been implemented yet.
+## Start the whole stack
 
-## Project objectives
+Prerequisites: Docker Desktop with Docker Compose v2.20 or newer (the root Compose file uses `include`). On first use, copy `.env.example` to `.env` and set a local PostgreSQL password. Then run the one command from this repository root:
 
-- Establish an event-driven foundation for collecting and processing infrastructure telemetry.
-- Detect anomalies from normalized logs, metrics, and events.
-- Assist incident investigation with AI-generated probable causes and proposed actions.
-- Provide a controlled path for authorized remediation, with human oversight and safety boundaries.
-- Keep operators informed about incidents, decisions, and remediation outcomes.
-
-## Planned capabilities
-
-- Ingest and normalize logs, metrics, and events from external infrastructure.
-- Process telemetry asynchronously and identify anomalous conditions.
-- Correlate incident context and use an AI agent to investigate and propose corrective actions.
-- Execute only authorized remediation actions through controlled integrations.
-- Notify relevant users of incident and action status.
-- Expose frontend-facing APIs through a centralized gateway, documented with OpenAPI/Swagger.
-
-These are goals, not implemented features.
-
-## Architecture overview
-
-The planned system is composed of independently deployable backend services. Apache Kafka in KRaft mode is the asynchronous event backbone between services. PostgreSQL with the pgvector extension is planned as the main persistent database. A React frontend will communicate with backend services through Spring Cloud Gateway.
-
-```text
-External infrastructure
-          │
-          ▼
- Monitoring Service ──► Apache Kafka ──► Detection Service
-                                               │
-                                               ▼
-                                      AI Agent Service
-                                      (Spring AI + Ollama)
-                                               │
-                         ┌─────────────────────┴────────────────────┐
-                         ▼                                          ▼
-              Remediation Service                         Notification Service
-                         ▲                                          ▲
-                         └────────────── Kafka events ──────────────┘
-
- React frontend ──► API Gateway ──► backend services
-                         │
-                         └── PostgreSQL with pgvector (planned persistence)
+```powershell
+Copy-Item .env.example .env # first run only; edit .env before starting
+docker compose up -d --build
 ```
 
-The diagram describes the intended architecture. Service contracts, event schemas, data ownership, security controls, and deployment topology remain to be designed and implemented.
+Compose automatically finds root `compose.yaml`, which includes `infrastructure/docker/docker-compose.yml`. The same unified configuration can be run directly with `docker compose -f infrastructure/docker/docker-compose.yml up -d --build`.
 
-## Planned microservices responsibilities
+If the legacy standalone Kafka stack is already running from `infrastructure/kafka/docker-compose.yml`, stop only those containers before starting the unified stack to free host port 9092: `docker compose -f infrastructure/kafka/docker-compose.yml down`. This retains its volume. The unified stack uses its own named Kafka volume. Do not use `down -v` unless you intend to delete persisted data.
 
-| Service | Responsibility |
-| --- | --- |
-| **API Gateway** | Central entry point for frontend requests, planned with Spring Cloud Gateway. |
-| **Monitoring Service** | Collects and normalizes logs, metrics, and events from external infrastructure. |
-| **Detection Service** | Processes monitoring events and detects anomalies. |
-| **AI Agent Service** | Uses Spring AI and an LLM to investigate incidents, identify probable causes, and propose corrective actions. Ollama is the initial planned local provider. |
-| **Remediation Service** | Executes authorized corrective actions through controlled infrastructure integrations. |
-| **Notification Service** | Sends notifications about incidents, AI decisions, and remediation results. |
+Useful commands:
 
-Services are intended to communicate asynchronously through Apache Kafka where appropriate. Kafka and service integrations are not configured yet.
-
-## Planned technology stack
-
-- **Backend:** Java 21, Spring Boot, Spring Cloud Gateway, Spring Kafka, Spring AI
-- **Messaging:** Apache Kafka in KRaft mode
-- **Persistence:** PostgreSQL with pgvector
-- **AI provider:** Ollama (initial local provider)
-- **Frontend:** React.js with JavaScript (no TypeScript), Tailwind CSS
-- **API documentation:** Swagger / OpenAPI
-- **Infrastructure:** Docker and Docker Compose
-
-No application code, dependencies, or infrastructure configurations have been generated yet.
-
-## Repository structure
-
-```text
-.
-├── backend/
-│   ├── api-gateway/
-│   ├── monitoring-service/
-│   ├── detection-service/
-│   ├── ai-agent-service/
-│   ├── remediation-service/
-│   └── notification-service/
-├── frontend/
-├── infrastructure/
-│   ├── docker/
-│   ├── kafka/
-│   ├── postgresql/
-│   └── packet-tracer/
-├── docs/
-│   ├── architecture/
-│   ├── diagrams/
-│   └── api/
-├── .gitignore
-└── README.md
+```powershell
+docker compose ps
+docker compose logs -f monitoring-service detection-service notification-service
+docker compose down
 ```
 
-The folders above describe the intended layout. Git does not track empty directories, so they will appear in the repository once they contain project files.
+## Services and ports
 
-## Prerequisites
+| Service | Host port | Purpose |
+| --- | --- | --- |
+| Monitoring Service | 8081/TCP, 5140/UDP | REST/syslog ingestion; PostgreSQL and `network-logs` Kafka publishing |
+| Detection Service | 8082/TCP | Consumes `network-logs`, persists detected incidents and publishes `incident-notifications` |
+| Notification Service | 8083/TCP | Consumes incidents and persists notification history |
+| PostgreSQL with pgvector | 5432 | Shared database; Detection owns its `detection` schema and Notification its `notifications` schema |
+| Kafka | 9092 | Host clients; backend containers use internal listener `kafka:29092` |
 
-For planned development and operation, the expected prerequisites are:
+Notification endpoints:
 
-- Java Development Kit (JDK) 21
-- Maven (version to be selected)
-- Node.js and npm (versions to be selected)
-- Docker and Docker Compose
-- Git
+- `GET http://localhost:8083/api/notifications?page=0&size=20&sort=createdAt,desc`
+- `GET http://localhost:8083/api/notifications/{id}`
+- `PATCH http://localhost:8083/api/notifications/{id}/read`
+- `GET http://localhost:8083/api/notifications/unread-count`
 
-A local Ollama installation will be needed when implementing and running the planned AI integration. These prerequisites are listed for future development; no setup or dependency installation has been performed.
+## Configuration
 
-## Development roadmap
+Set values in `.env` before startup. `.env.example` is a template and is not loaded automatically. `POSTGRES_PASSWORD` is required. Kafka external clients use `localhost:9092` by default; set `KAFKA_EXTERNAL_HOST` if clients run on another host. Monitoring Syslog UDP ingestion is disabled by default; use `SYSLOG_ENABLED=true` to enable it and `SYSLOG_PORT` to change the port (default 5140). The Monitoring Service REST API remains on port 8081.
 
-All roadmap items are **planned** and are not yet implemented:
+The existing Monitoring Service expects its `logs` table to exist because its JPA setting is `ddl-auto=validate`; no new migration is introduced for that existing schema. Keep/reuse the existing PostgreSQL data volume or provision that existing table before using a fresh database volume. Detection and Notification create their service-owned schemas through Flyway.
 
-1. Define architecture decisions, service boundaries, Kafka event contracts, and security requirements.
-2. Add service scaffolding and API/event documentation.
-3. Implement telemetry ingestion, normalization, and persistence.
-4. Implement event processing and anomaly detection.
-5. Add AI-assisted incident investigation using Spring AI and Ollama.
-6. Design and implement authorization, approval, auditing, and safety controls for remediation.
-7. Add notification workflows and the React operator interface.
-8. Create Docker-based local development and deployment configurations.
-9. Add automated tests, observability, and operational documentation.
+## Kafka event contracts
 
-## Current status
+The Monitoring Service publishes normalized events to `network-logs`. Detection creates incidents according to its existing rules and publishes `{eventId, incidentId, device, event, severity, message, timestamp}` JSON to `incident-notifications`. Notification validates the contract and stores each event idempotently by event ID and incident ID. See [docs/architecture/event-contract.md](docs/architecture/event-contract.md).
 
-Only the root project documentation and ignore rules are being initialized. No Spring Boot services, React application, dependencies, Kafka/PostgreSQL setup, or Docker Compose files are present as part of this initialization.
+Notification publishing from Detection is best effort to preserve existing incident persistence and event processing behavior. Kafka send failures are logged; the current design does not include an outbox, so a broker outage during publication can leave a persisted incident without a notification.
+
+## Building and testing services
+
+Run from each service directory with Java 17 and Maven:
+
+```powershell
+mvn -B test
+mvn -B package
+```
+
+Dockerfiles build each service in a Maven/Java 17 stage and run the packaged jar in a Java 17 runtime image.
+
+## Repository layout
+
+```text
+backend/monitoring-service/     # REST + optional UDP Syslog ingestion
+backend/detection-service/      # network event consumer and incident detection
+backend/notification-service/   # incident notification history API and consumer
+infrastructure/docker/          # unified PostgreSQL, Kafka and service stack
+infrastructure/kafka/           # legacy standalone Kafka setup
+docs/architecture/              # event and ingestion contracts
+```

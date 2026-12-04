@@ -1,6 +1,6 @@
 # Event contract: topic `network-logs`
 
-Status: draft v0.1 (to be agreed by both developers)
+Status: implemented for `network-logs`; incident notification contract implemented as described below.
 
 Every message on the Kafka topic `network-logs` is one JSON object encoded in UTF-8.
 The Kafka message key is the device name, so events from one device stay in order.
@@ -17,7 +17,7 @@ The Kafka message key is the device name, so events from one device stay in orde
 | source | string | optional | packet-tracer | Where the event came from |
 | message | string | optional | raw syslog line | Original log line, kept for the AI agent |
 
-Fields marked planned are not sent by the prototype yet. Consumers must ignore fields they do not know.
+Fields marked planned may be absent from older `network-logs` producers. Consumers must ignore fields they do not know.
 
 ## Example
 
@@ -36,6 +36,26 @@ Fields marked planned are not sent by the prototype yet. Consumers must ignore f
 | HEARTBEAT_OK | INFO |
 
 An unknown event type is not an error: it is routed to manual review.
+
+## Incident notification contract: `incident-notifications`
+
+When Detection persists a new incident, it publishes one UTF-8 JSON message to `incident-notifications`, keyed by device. The Notification Service validates and stores it. `eventId` is a UUID generated for the notification event; `incidentId` identifies the persisted Detection incident. The Notification Service enforces uniqueness on both IDs so Kafka redelivery does not create repeated notification history.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| eventId | string (UUID) | yes | Unique notification-event ID |
+| incidentId | integer | yes | Detection incident identifier |
+| device | string | yes | Device associated with the incident |
+| event | string | yes | Incident event type |
+| severity | string | yes | INFO, WARNING or CRITICAL |
+| message | string | yes | Human-readable incident reason |
+| timestamp | string (ISO-8601) | yes | Incident opened time |
+
+Example:
+
+```json
+{"eventId":"123e4567-e89b-12d3-a456-426614174000","incidentId":42,"device":"Router-01","event":"INTERFACE_DOWN","severity":"CRITICAL","message":"Interface Gi0/1 is down","timestamp":"2026-12-04T10:15:30Z"}
+```
 
 ## Syslog severity mapping (for the future log parser)
 
