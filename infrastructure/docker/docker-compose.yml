@@ -48,6 +48,30 @@ services:
       retries: 12
       start_period: 20s
 
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  ollama-model-init:
+    image: ollama/ollama:latest
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull \"$$OLLAMA_MODEL\""]
+
   monitoring-service:
     build:
       context: ../../backend/monitoring-service
@@ -90,6 +114,54 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       INCIDENT_NOTIFICATION_TOPIC: ${INCIDENT_NOTIFICATION_TOPIC:-incident-notifications}
+      INCIDENTS_TOPIC: ${INCIDENTS_TOPIC:-incidents}
+      DETECTION_KAFKA_GROUP_ID: detection-service-group
+
+  ai-agent-service:
+    build:
+      context: ../../backend/ai-agent-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      ollama-model-init:
+        condition: service_completed_successfully
+    ports:
+      - "8085:8085"
+    environment:
+      SERVER_PORT: 8085
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INCIDENTS_TOPIC: ${INCIDENTS_TOPIC:-incidents}
+      DECISIONS_TOPIC: ${DECISIONS_TOPIC:-decisions}
+      AI_AGENT_KAFKA_GROUP_ID: ai-agent-group
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
+
+  remediation-service:
+    build:
+      context: ../../backend/remediation-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8084:8084"
+    environment:
+      SERVER_PORT: 8084
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-it_monitoring}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-admin}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      DECISIONS_TOPIC: ${DECISIONS_TOPIC:-decisions}
+      REMEDIATION_KAFKA_GROUP_ID: remediation-group
+      REMEDIATION_KILL_SWITCH: ${REMEDIATION_KILL_SWITCH:-false}
+      REMEDIATION_PROTECTED_DEVICES: ${REMEDIATION_PROTECTED_DEVICES:-Server0}
 
   notification-service:
     build:
@@ -112,8 +184,33 @@ services:
       NOTIFICATION_TOPIC: ${NOTIFICATION_TOPIC:-incident-notifications}
       NOTIFICATION_KAFKA_GROUP_ID: notification-service-group
 
+  api-gateway:
+    build:
+      context: ../../backend/api-gateway
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - monitoring-service
+      - detection-service
+      - notification-service
+      - ai-agent-service
+      - remediation-service
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_PORT: 8080
+      MONITORING_SERVICE_URI: http://monitoring-service:8081
+      DETECTION_SERVICE_URI: http://detection-service:8082
+      NOTIFICATION_SERVICE_URI: http://notification-service:8083
+      AI_AGENT_SERVICE_URI: http://ai-agent-service:8085
+      REMEDIATION_SERVICE_URI: http://remediation-service:8084
+      FRONTEND_CORS_ORIGIN_1: ${FRONTEND_CORS_ORIGIN_1:-http://localhost:3000}
+      FRONTEND_CORS_ORIGIN_2: ${FRONTEND_CORS_ORIGIN_2:-http://localhost:5173}
+
 volumes:
   postgres_data:
     name: docker_postgres_data
   kafka_data:
     name: docker_kafka_data
+  ollama_data:
+    name: docker_ollama_data
