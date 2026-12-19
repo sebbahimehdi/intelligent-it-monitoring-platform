@@ -1,0 +1,10 @@
+import { useMemo, useState } from 'react'
+import { Bot, Search, Sparkles } from 'lucide-react'
+import PageHeader from '../components/common/PageHeader.jsx'
+import Panel from '../components/common/Panel.jsx'
+import ResourceState from '../components/common/ResourceState.jsx'
+import StatusBadge from '../components/common/StatusBadge.jsx'
+import { usePlatform } from '../context/PlatformContext.jsx'
+import { deviceName, incidentIdLabel } from '../utils/format.js'
+
+export default function AIAnalysis(){const {resources,refresh}=usePlatform();const decisions=resources.decisions.data||[];const [q,setQ]=useState('');const rows=useMemo(()=>decisions.filter(d=>`${d.device||''} ${d.event||''} ${d.diagnosis||''} ${d.action||''} ${d.incidentId||''}`.toLowerCase().includes(q.toLowerCase())),[decisions,q]);return <><PageHeader eyebrow="AI AGENT SERVICE" title="AI analysis" description="Review diagnoses and suggested actions returned by the AI Agent Service."/><div className="callout info"><Sparkles size={17}/><span>Confidence scores, model details, and analysis timestamps are not included in the current decision API response.</span></div><Panel title={`${rows.length} decisions`} eyebrow="DECISION FEED"><label className="search-box toolbar-search"><Search size={16}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search device, diagnosis or action"/></label><ResourceState resource={resources.decisions} label="AI decisions" onRetry={()=>refresh('decisions')} empty={!rows.length}><div className="decision-grid">{rows.map((d,i)=><article className="decision-card" key={`${d.incidentId}-${i}`}><div className="decision-head"><span className="decision-icon"><Bot size={18}/></span><span><small>{incidentIdLabel(d.incidentId)}</small><b>{d.device||deviceName(d)}</b></span><StatusBadge value={d.status}/></div><div className="decision-body"><div><small>Event</small><p>{d.event||'—'}</p></div><div><small>Diagnosis</small><p>{d.diagnosis||'—'}</p></div><div><small>Recommended action</small><p>{d.action||'—'}</p></div></div><div className="decision-foot"><span>Confidence</span><b>Not provided</b></div></article>)}</div></ResourceState></Panel></>}

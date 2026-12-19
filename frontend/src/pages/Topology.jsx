@@ -1,0 +1,10 @@
+import { useState } from 'react'
+import { Network, Router, Server, Monitor } from 'lucide-react'
+import PageHeader from '../components/common/PageHeader.jsx'
+import Panel from '../components/common/Panel.jsx'
+import TopologyGraph from '../components/topology/TopologyGraph.jsx'
+import StatusBadge from '../components/common/StatusBadge.jsx'
+import { usePlatform } from '../context/PlatformContext.jsx'
+import { deviceName, levelOf } from '../utils/format.js'
+
+export default function Topology(){const {resources}=usePlatform();const [selected,setSelected]=useState('Router-2911');const incidents=resources.incidents.data||[],logs=resources.logs.data||[];const records=[...incidents,...logs].filter(x=>deviceName(x).toLowerCase().includes(selected.toLowerCase()));const highest=records.some(x=>levelOf(x.severity||x.level)==='CRITICAL')?'CRITICAL':records.some(x=>levelOf(x.severity||x.level)==='WARNING')?'WARNING':'No matching signal';return <><PageHeader eyebrow="NETWORK MAP" title="Topology" description="Reference layout based on the supplied Packet Tracer diagram. Device discovery, interface state, and link metrics are not available from current APIs."/><div className="topology-page-grid"><Panel title="Packet Tracer network" eyebrow="STATIC REFERENCE"><TopologyGraph incidents={incidents} logs={logs}/></Panel><Panel title="Selected device" eyebrow="DEVICE CONTEXT"><div className="device-picker">{['Router-2911','Switch-2960','PC0','PC1','Server0'].map(name=><button key={name} className={selected===name?'selected':''} onClick={()=>setSelected(name)}><Network size={15}/>{name}</button>)}</div><div className="device-summary"><span className="device-large"><Router/></span><h3>{selected}</h3><StatusBadge value={highest}/><div className="detail-fields"><div><small>Matching records</small><b>{records.length}</b></div><div><small>IP address</small><b>Not provided</b></div><div><small>Interface telemetry</small><b>Not provided</b></div><div><small>Link state</small><b>Not provided</b></div></div><p className="muted">Status is based on severity in matching incident and log records. No network state is inferred.</p></div></Panel></div></>}
