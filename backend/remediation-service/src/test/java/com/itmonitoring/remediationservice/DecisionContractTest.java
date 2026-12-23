@@ -12,9 +12,10 @@ class DecisionContractTest {
     void parsesDecisionJsonPublishedByAiAgent() {
         Decision decision = mapper.readValue("""
                 {"incidentId":17,"device":"sw1","event":"PORT_DOWN",
-                 "diagnosis":"Single port failure","action":"RESET_PORT","status":"AUTO_APPROVED"}
+                 "diagnosis":"Single port failure","action":"RESET_PORT","status":"AUTO_APPROVED","confidence":0.8}
                 """, Decision.class);
         assertEquals(17L, decision.incidentId());
         assertEquals("RESET_PORT", decision.action());
+        assertEquals(0.8, decision.confidence());
     }
 }

@@ -21,12 +21,15 @@ public class DecisionListener {
 
     @KafkaListener(topics = "${remediation.topic}", groupId = "${remediation.group-id}")
     public void onMessage(String raw) {
+        Decision decision;
         try {
-            Decision decision = mapper.readValue(raw, Decision.class);
-            ActionLogEntity entry = service.handle(decision);
-            log.info("Incident #{} action={} -> {}", decision.incidentId(), entry.action(), entry.status());
+            decision = mapper.readValue(raw, Decision.class);
         } catch (RuntimeException e) {
             log.warn("Skipped bad decision message: {}", raw, e);
+            return;
         }
+
+        ActionLogEntity entry = service.handle(decision);
+        log.info("Incident #{} action={} -> {}", decision.incidentId(), entry.action(), entry.status());
     }
 }

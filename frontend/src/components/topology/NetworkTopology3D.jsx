@@ -100,11 +100,12 @@ function Device({ node, selected, onSelect, incidents, logs }) {
 const LINKS = [['router','switch',true],['switch','target',false],['switch','pc0',false],['switch','pc1',false],['switch','server',false]]
 function LinkPath({ a, b, anomaly, selected, onSelect }) {
   const packet = useRef()
+  const reducedMotion = useMemo(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false, [])
   const start = new THREE.Vector3(...a.position); start.z = 0
   const end = new THREE.Vector3(...b.position); end.z = 0
   const curve = useMemo(()=>new THREE.CatmullRomCurve3([start,new THREE.Vector3((start.x+end.x)/2,(start.y+end.y)/2+0.16,0),end]),[a.id,b.id])
   const tube = useMemo(()=>new THREE.TubeGeometry(curve,48,.018,7,false),[curve])
-  useFrame(({clock})=>{if(packet.current){const t=(clock.getElapsedTime()*.18)%1;packet.current.position.copy(curve.getPoint(t))}})
+  useFrame(({clock})=>{if(!reducedMotion&&packet.current){const t=(clock.getElapsedTime()*.18)%1;packet.current.position.copy(curve.getPoint(t))}})
   const color = anomaly ? COLORS.anomaly : COLORS.blue
   return <group onClick={(e)=>{e.stopPropagation();onSelect(anomaly?'router':'switch')}}>
     <mesh geometry={tube}><meshBasicMaterial color={color} transparent opacity={(selected?.id===a.id||selected?.id===b.id) ? .78 : .48}/></mesh>

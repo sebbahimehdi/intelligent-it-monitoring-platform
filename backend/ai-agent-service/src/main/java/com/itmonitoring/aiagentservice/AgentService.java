@@ -28,11 +28,16 @@ public class AgentService {
         String raw = ollama.ask(buildPrompt(incident));
         ActionType action = ActionType.NONE;
         String diagnosis = "No usable answer from the model";
+        Double confidence = null;
         if (raw != null) {
             try {
                 ModelAnswer answer = mapper.readValue(extractJson(raw), ModelAnswer.class);
                 ActionType proposed = ActionType.fromModel(answer.action());
                 action = EventPolicy.isAllowed(incident.event(), proposed) ? proposed : ActionType.NONE;
+                if (answer.confidence() != null && Double.isFinite(answer.confidence())
+                        && answer.confidence() >= 0.0 && answer.confidence() <= 1.0) {
+                    confidence = answer.confidence();
+                }
                 diagnosis = answer.diagnosis() == null ? "" : answer.diagnosis();
                 if (!grounded(diagnosis, incident)) {
                     diagnosis = incident.event() + " on " + incident.device() + " (model text discarded)";
@@ -46,7 +51,7 @@ public class AgentService {
             case LOW -> "AUTO_APPROVED";
             case HIGH -> "PENDING_APPROVAL";
         };
-        return new Decision(incident.id(), incident.device(), incident.event(), diagnosis, action, status);
+        return new Decision(incident.id(), incident.device(), incident.event(), diagnosis, action, status, confidence);
     }
 
     private static String extractJson(String raw) {
